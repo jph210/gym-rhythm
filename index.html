@@ -245,7 +245,8 @@ document.addEventListener('click',ev=>{
   if(d.u){S.user=d.u;save();render()}
   else if(d.v){view=d.v;render()}
   else if(d.go){view=d.go==='log'?'log':'week';render()}
-  else if(d.start){startWorkout(d.start)}
+  else if(d.start){modal(`<h2 style="margin-top:0">Are you Jan or Ken?</h2><p class="mute">${NAMES[d.start]} is logged under the name you pick.</p><div class="row">${USERS.map(u=>`<button class="grow ${u==='Jan'?'primary':''}" style="min-height:64px;font-size:20px;${u==='Ken'?'background:var(--blue);border-color:var(--blue);color:#fff;font-weight:600':''}" data-as="${u}" data-t="${d.start}">I'm ${u}</button>`).join('')}</div><button style="width:100%;margin-top:10px" data-close-btn>Cancel</button>`)}
+  else if(d.as){S.user=d.as;save();modal('');if(active()){view='log';render()}else startWorkout(d.t)}
   else if(d.adds){const e=w.exercises[+d.adds];const l=e.sets[e.sets.length-1]||{kg:'',reps:''};e.sets.push({kg:l.kg,reps:l.reps});save();render()}
   else if(d.dels){const[ei,si]=d.dels.split(':').map(Number);w.exercises[ei].sets.splice(si,1);save();render()}
   else if(d.delex){w.exercises.splice(+d.delex,1);save();render()}
