@@ -1,0 +1,21 @@
+rules_version = '2';
+// Only Jan and Ken may read or write. Replace the two placeholders with the real
+// sign-in emails BEFORE publishing these rules in Firebase console > Firestore > Rules.
+// (Keep the real emails out of this public repo.)
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isMember() {
+      return request.auth != null
+        && request.auth.token.email in ['JAN_EMAIL_HERE', 'KEN_EMAIL_HERE'];
+    }
+    match /workouts/{id} {
+      allow read, write: if isMember();
+    }
+    match /meta/{id} {
+      allow read, write: if isMember();
+    }
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "name": "gym-rhythm",
+  "private": true,
+  "scripts": {
+    "build": "esbuild src/sync.js --bundle --format=esm --minify --target=es2020,safari15 --outfile=firebase-sync.js"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "firebase": "13.4.0"
+  }
+}
