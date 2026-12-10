@@ -26,6 +26,10 @@ h1{font:700 30px/1.05 "Archivo Narrow",sans-serif;margin:0}
 h2{font:700 22px/1.1 "Archivo Narrow",sans-serif;margin:22px 0 10px}
 main{padding:0 18px;max-width:640px;margin:0 auto}
 .mute{color:var(--mute);font-size:14px}
+.syncbar{display:block;margin:0 18px;min-height:32px;width:calc(100% - 36px);font-size:13px;text-align:left;border-radius:999px;padding:0 12px}
+.syncbar::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:8px;background:var(--mute)}
+.syncbar.ok::before{background:var(--ok)}.syncbar.wait::before{background:#e0a32b}.syncbar.err::before{background:var(--red)}
+.field{display:block;width:100%;min-height:44px;margin:8px 0;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);font-size:16px;box-sizing:border-box}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin:10px 0}
 button,select,input{font:inherit;color:inherit}
 button{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:0 14px;cursor:pointer}
@@ -84,6 +88,7 @@ table{width:100%;border-collapse:collapse;font-size:15px}td,th{padding:8px 4px;b
 </head>
 <body>
 <header><h1 id="title">This week</h1><div class="who" id="who"></div></header>
+<button id="syncbar" class="syncbar off">Sharing not set up yet: data stays on this phone</button>
 <main id="app"><p class="mute">Loading…</p></main>
 <nav id="nav"></nav>
 <div id="modal"></div>
@@ -119,7 +124,8 @@ const NAMES={leg:'Leg day',upper:'Upper body',cardio:'4x4 cardio'};
 const KEY='gymRhythm.v1';
 let S={user:'Jan',workouts:[],custom:{leg:[],upper:[],abs:[]}};
 try{const raw=localStorage.getItem(KEY);if(raw)S=Object.assign(S,JSON.parse(raw))}catch(e){}
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const persist=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const save=()=>{persist();window.GymSync&&window.GymSync.changed()};
 let view='week',openId=null,tick=null;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -127,7 +133,9 @@ const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const monday=d=>{const x=new Date(d);x.setHours(0,0,0,0);x.setDate(x.getDate()-((x.getDay()+6)%7));return x};
 const fmtDate=t=>new Date(t).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'});
 const mine=u=>S.workouts.filter(w=>w.user===u);
-const active=()=>S.workouts.find(w=>w.user===S.user&&!w.locked);
+// Each phone only continues its own in-progress workout (a workout running on the other phone is left alone)
+const DEV=(()=>{let d=localStorage.getItem('gymRhythm.dev');if(!d){d=Date.now().toString(36)+Math.random().toString(36).slice(2,8);try{localStorage.setItem('gymRhythm.dev',d)}catch(e){}}return d})();
+const active=()=>S.workouts.find(w=>w.user===S.user&&!w.locked&&(!w.dev||w.dev===DEV));
 const exList=g=>[...LIB[g],...(S.custom[g]||[])];
 const lastSets=(u,name)=>{const ws=mine(u).filter(w=>w.locked&&w.exercises).sort((a,b)=>b.start-a.start);for(const w of ws){const e=w.exercises.find(e=>e.name===name&&e.sets.some(s=>s.kg!==''||s.reps!==''));if(e)return e.sets}return null};
 
@@ -151,11 +159,11 @@ function weekView(){
   `<h2>Start a workout</h2><div class="start"><button class="primary" data-start="leg">Leg day<br><span style="font-weight:400;font-size:13px">+ abs</span></button><button class="primary" data-start="upper">Upper body<br><span style="font-weight:400;font-size:13px">+ abs</span></button><button data-start="cardio" style="background:var(--blue);border-color:var(--blue);color:#fff">4x4<br><span style="font-weight:400;font-size:13px">cardio</span></button></div>`}
   <h2>Rhythm, Monday to Sunday</h2>${USERS.map(card).join('')}
   <p class="mute">Weeks in a row on rhythm: ${USERS.map(u=>`${u} ${streak(u)}`).join(' · ')}. Only locked workouts count.</p>
-  <p class="note">Test version: data is saved on this phone only. Sharing with Ken comes in the next step.</p>`}
+  `}
 
 function startWorkout(type){
   if(active())return;
-  const w={id:uid(),user:S.user,type,start:Date.now(),locked:false};
+  const w={id:uid(),user:S.user,type,start:Date.now(),locked:false,dev:DEV};
   if(type==='cardio'){w.cardio={done:0,hr:'',note:''}}
   else{w.exercises=[...LIB[type].slice(0,3),LIB.abs[0]].map(n=>({name:n,group:LIB.abs.includes(n)?'abs':type,sets:[{kg:'',reps:''}]}))
     w.exercises.forEach(e=>{const p=lastSets(S.user,e.name);if(p)e.sets=p.map(s=>({kg:s.kg,reps:s.reps,prev:true}))})}
@@ -264,10 +272,16 @@ document.addEventListener('click',ev=>{
 document.addEventListener('input',ev=>{const t=ev.target,w=active();if(!w)return;
   if(t.dataset.f){w.exercises[+t.dataset.e].sets[+t.dataset.s][t.dataset.f]=t.value.trim()}
   else if(t.dataset.c){w.cardio[t.dataset.c]=t.value}save()});
+// Hooks for the sync module (firebase-sync.js). Remote changes re-render, but never while someone is typing.
+let laterRender=false;
+document.addEventListener('focusout',()=>{if(laterRender){laterRender=false;setTimeout(()=>{if(document.activeElement.tagName!=='INPUT')render()},0)}});
+window.GymApp={get S(){return S},persist,esc,modal,refresh(){if(document.activeElement&&document.activeElement.tagName==='INPUT'){laterRender=true;return}render()}};
 if(active())view='log';
 render();
 try{if('serviceWorker' in navigator&&location.protocol==='https:'&&!/claude/.test(location.hostname))navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}
 }
 </script>
+<script src="firebase-config.js"></script>
+<script type="module" src="firebase-sync.js"></script>
 </body>
 </html>
